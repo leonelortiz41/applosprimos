@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   ShieldCheck,
   AlertCircle,
-  BellRing
+  RotateCcw
 } from 'lucide-react';
+
+const STORAGE_KEY_CLIENTE = 'barlosprimos_datos_cliente_v1';
 
 const SECUENCIAS_PROHIBIDAS = [
   '1234567890',
@@ -48,6 +50,25 @@ const esTelefonoValido = (tel = '') => {
   return true;
 };
 
+const leerDatosGuardados = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CLIENTE);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return typeof data === 'object' && data !== null ? data : null;
+  } catch {
+    return null;
+  }
+};
+
+const guardarDatosCliente = (datos) => {
+  try {
+    localStorage.setItem(STORAGE_KEY_CLIENTE, JSON.stringify(datos));
+  } catch {
+    // Ignorar errores de cuota o modo privado restringido
+  }
+};
+
 const ModalCheckout = ({
   abierto,
   onCerrar,
@@ -64,14 +85,36 @@ const ModalCheckout = ({
   );
   const [cliente, setCliente] = useState('');
   const [telefono, setTelefono] = useState('');
+  const [telefonoGuardadoRef, setTelefonoGuardadoRef] = useState('');
   const [numeroConfirmado, setNumeroConfirmado] = useState(false);
   const [direccion, setDireccion] = useState('');
   const [honeypot, setHoneypot] = useState('');
   const [error, setError] = useState('');
 
+  // Cargar datos guardados en localStorage cada vez que se abre el modal
   useEffect(() => {
-    setNumeroConfirmado(false);
-  }, [telefono]);
+    if (!abierto) return;
+    const guardados = leerDatosGuardados();
+    if (!guardados) return;
+
+    if (guardados.cliente) setCliente(guardados.cliente);
+    if (guardados.telefono) {
+      setTelefono(guardados.telefono);
+      setTelefonoGuardadoRef(normalizarTelefonoAR(guardados.telefono));
+      setNumeroConfirmado(esTelefonoValido(guardados.telefono));
+    }
+    if (guardados.direccion) setDireccion(guardados.direccion);
+  }, [abierto]);
+
+  // Si cambia el teléfono respecto al guardado, pedir reconfirmación
+  useEffect(() => {
+    const normActual = normalizarTelefonoAR(telefono);
+    if (telefonoGuardadoRef && normActual === telefonoGuardadoRef && esTelefonoValido(telefono)) {
+      setNumeroConfirmado(true);
+    } else {
+      setNumeroConfirmado(false);
+    }
+  }, [telefono, telefonoGuardadoRef]);
 
   // Sincronizar modalidad válida al abrir o si cambia la config desde el POS
   useEffect(() => {
@@ -100,6 +143,21 @@ const ModalCheckout = ({
   const telefonoLimpio = telefono.trim();
   const telefonoNormalizado = normalizarTelefonoAR(telefonoLimpio);
   const telefonoFormatoOk = esTelefonoValido(telefonoLimpio);
+  const tieneDatosCompletados = Boolean(cliente.trim() || telefono.trim() || direccion.trim());
+
+  const handleLimpiarDatosGuardados = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY_CLIENTE);
+    } catch {
+      // Ignorar
+    }
+    setCliente('');
+    setTelefono('');
+    setTelefonoGuardadoRef('');
+    setNumeroConfirmado(false);
+    setDireccion('');
+    setError('');
+  };
 
   const handleSeleccionarEntrega = (modalidad) => {
     if (esMesa) return;
@@ -151,6 +209,16 @@ const ModalCheckout = ({
         return;
       }
     }
+
+    const previos = leerDatosGuardados() || {};
+    guardarDatosCliente({
+      cliente: cliente.trim(),
+      telefono: esMesa ? (previos.telefono || '') : telefonoNormalizado,
+      direccion:
+        !esMesa && tipoEntrega === 'ENVIO'
+          ? direccion.trim()
+          : (direccion.trim() || previos.direccion || '')
+    });
 
     await onConfirmarPedido({
       cliente: cliente.trim(),
@@ -299,12 +367,30 @@ const ModalCheckout = ({
 
           {/* Datos del cliente */}
           <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">
+                Tus datos
+              </span>
+              {tieneDatosCompletados && (
+                <button
+                  type="button"
+                  onClick={handleLimpiarDatosGuardados}
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 hover:text-orange-400 transition-colors cursor-pointer"
+                >
+                  <RotateCcw size={11} />
+                  Limpiar datos
+                </button>
+              )}
+            </div>
+
             <div>
               <label className="block text-[11px] font-bold uppercase text-gray-400 mb-1">
                 Tu nombre *
               </label>
               <input
                 type="text"
+                name="name"
+                autoComplete="name"
                 value={cliente}
                 onChange={(e) => setCliente(e.target.value)}
                 placeholder="Ej. Juan Pérez"
@@ -321,6 +407,8 @@ const ModalCheckout = ({
                   </label>
                   <input
                     type="tel"
+                    name="tel"
+                    autoComplete="tel"
                     value={telefono}
                     onChange={(e) => setTelefono(e.target.value)}
                     placeholder="Ej. 381 555 1234"
@@ -364,6 +452,8 @@ const ModalCheckout = ({
                     </label>
                     <input
                       type="text"
+                      name="street-address"
+                      autoComplete="street-address"
                       value={direccion}
                       onChange={(e) => setDireccion(e.target.value)}
                       placeholder="Barrio, calle, número"
@@ -409,7 +499,6 @@ const ModalCheckout = ({
               </span>
             </div>
           </div>
-
 
           {error && (
             <p className="text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3 py-2">
