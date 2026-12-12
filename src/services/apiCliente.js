@@ -1,6 +1,7 @@
 const API_URL = String(import.meta.env.VITE_API_URL || '').trim();
 
 const CATEGORIAS = [
+  'menus',
   'platos',
   'milanesas',
   'lomitos',
@@ -12,6 +13,7 @@ const CATEGORIAS = [
 ];
 
 const CATEGORIAS_SIN_PERSONALIZAR = new Set([
+  'menus',
   'pizzas',
   'papas',
   'platos',
@@ -70,7 +72,7 @@ export const apiCliente = {
 
   obtenerAdicionalesPorCategoria(clase, adicionalesDB = []) {
     const categoria = String(clase || '').trim().toLowerCase();
-    if (categoria === 'platos') return [];
+    if (categoria === 'platos' || categoria === 'menus') return [];
 
     if (categoria === 'papas') {
       return adicionalesDB.filter(

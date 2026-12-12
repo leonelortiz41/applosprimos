@@ -17,6 +17,7 @@ const TIEMPO_EXPIRACION_MESA_MS = 4 * 60 * 60 * 1000;
 
 const CATEGORIAS_TABS = [
   { id: 'todas', label: 'Todas' },
+  { id: 'menus', label: 'Menús' },
   { id: 'platos', label: 'Platos' },
   { id: 'hamburguesas', label: 'Hamburguesas' },
   { id: 'milanesas', label: 'Milanesas' },
@@ -26,6 +27,18 @@ const CATEGORIAS_TABS = [
   { id: 'papas', label: 'Papas' },
   { id: 'bebidas', label: 'Bebidas' }
 ];
+
+const normalizarTurnoActivo = (turno, fallback = 'NOCHE') => {
+  const limpio = String(turno ?? '').trim().toUpperCase();
+  return limpio === 'MEDIODIA' || limpio === 'NOCHE' ? limpio : fallback;
+};
+
+const normalizarTurnoProducto = (turno) => {
+  const limpio = String(turno ?? '').trim().toUpperCase();
+  return limpio === 'MEDIODIA' || limpio === 'NOCHE' || limpio === 'AMBOS'
+    ? limpio
+    : 'AMBOS';
+};
 
 const limpiarParametrosMesaEnUrl = () => {
   if (typeof window === 'undefined' || !window.history?.replaceState) return;
@@ -157,6 +170,10 @@ const normalizarConfigWeb = (data = {}, baseActual = {}) => ({
       : typeof baseActual.tiendaAbierta === 'boolean'
         ? baseActual.tiendaAbierta
         : true,
+  turno: normalizarTurnoActivo(
+    data.turno,
+    normalizarTurnoActivo(baseActual.turno, 'NOCHE')
+  ),
   envioActivo:
     typeof data.envioActivo === 'boolean'
       ? data.envioActivo
@@ -363,6 +380,17 @@ const TiendaCliente = () => {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  const turnoActivo = normalizarTurnoActivo(configWeb.turno, 'NOCHE');
+
+  const productosPorTurno = useMemo(
+    () =>
+      productos.filter((prod) => {
+        const turnoProd = normalizarTurnoProducto(prod?.turno);
+        return turnoProd === 'AMBOS' || turnoProd === turnoActivo;
+      }),
+    [productos, turnoActivo]
+  );
+
   const setPausados = useMemo(
     () => new Set(configWeb.idsPausadosWeb || []),
     [configWeb.idsPausadosWeb]
@@ -374,18 +402,25 @@ const TiendaCliente = () => {
   );
 
   useEffect(() => {
-    if (setPausados.size === 0) return;
-    setCarrito((prev) =>
-      prev.filter((item) => !setPausados.has(`${item.clase}-${item.id}`))
+    const clavesDisponibles = new Set(
+      productosPorTurno.map((prod) => `${prod.clase}-${prod.id}`)
     );
-  }, [setPausados]);
+    setCarrito((prev) =>
+      prev.filter((item) => {
+        const clave = `${item.clase}-${item.id}`;
+        if (setPausados.size > 0 && setPausados.has(clave)) return false;
+        if (productosPorTurno.length > 0 && !clavesDisponibles.has(clave)) return false;
+        return true;
+      })
+    );
+  }, [setPausados, productosPorTurno]);
 
   const tabsVisibles = useMemo(() => {
-    const clasesConItems = new Set(productos.map((p) => p.clase));
+    const clasesConItems = new Set(productosPorTurno.map((p) => p.clase));
     return CATEGORIAS_TABS.filter(
       (tab) => tab.id === 'todas' || clasesConItems.has(tab.id)
     );
-  }, [productos]);
+  }, [productosPorTurno]);
 
   useEffect(() => {
     const sigueVisible = tabsVisibles.some((tab) => tab.id === categoriaActiva);
@@ -444,14 +479,20 @@ const TiendaCliente = () => {
 
   const productosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return productos.filter((p) => {
-      const coincideCategoria =
-        categoriaActiva === 'todas' || p.clase === categoriaActiva;
-      const coincideBusqueda =
-        !q || String(p.nombre || '').toLowerCase().includes(q);
-      return coincideCategoria && coincideBusqueda;
-    });
-  }, [productos, categoriaActiva, busqueda]);
+    return productosPorTurno
+      .filter((p) => {
+        const coincideCategoria =
+          categoriaActiva === 'todas' || p.clase === categoriaActiva;
+        const coincideBusqueda =
+          !q || String(p.nombre || '').toLowerCase().includes(q);
+        return coincideCategoria && coincideBusqueda;
+      })
+      .sort((a, b) => {
+        const prioA = a?.clase === 'menus' ? 0 : 1;
+        const prioB = b?.clase === 'menus' ? 0 : 1;
+        return prioA - prioB;
+      });
+  }, [productosPorTurno, categoriaActiva, busqueda]);
 
   const cantidadTotal = useMemo(
     () => carrito.reduce((acc, item) => acc + item.cantidad, 0),

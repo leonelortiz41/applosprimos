@@ -10,6 +10,7 @@ const ESTILO_TAB_INACTIVA =
   'bg-[#12151d] text-gray-400 hover:text-white hover:bg-[#171b26] border border-white/10 hover:border-amber-400/35 active:scale-[0.98]';
 
 const ORDEN_CATEGORIAS = [
+  'menus',
   'platos',
   'milanesas',
   'lomitos',
