@@ -43,7 +43,11 @@ const EstadoSinSistema = ({
 
       <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-bold text-orange-300">
         <Clock size={14} className="text-orange-400 shrink-0" />
-        <span>Horario habitual: {HORARIO_ATENCION}</span>
+        <span>De martes a domingo:<br></br>
+        11:30 a 14:30 hs
+        <br></br>
+        {HORARIO_ATENCION}
+        </span>
       </div>
 
       {onReintentar && (
